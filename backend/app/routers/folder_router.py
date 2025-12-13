@@ -128,3 +128,118 @@ async def analyze_single_folder(request: SingleFolderRequest):
         "results": [r.to_dict() for r in results],
     }
 
+
+class DetectProjectsRequest(BaseModel):
+    """Request to detect project boundaries from folder structure"""
+    folders: list[str]  # List of all folder paths
+
+
+class DetectProjectsResponse(BaseModel):
+    """Response with detected project roots"""
+    projects: list[str]  # List of project root paths
+
+
+@router.post("/detect-projects", response_model=DetectProjectsResponse)
+async def detect_projects(request: DetectProjectsRequest):
+    """
+    Analyze folder structure to detect project boundaries.
+    Uses AI to intelligently identify which folders are project roots.
+    """
+    from app.prompts.project_detection import format_project_detection_prompt, build_tree_text
+    
+    service = get_folder_service()
+    
+    if not request.folders:
+        return DetectProjectsResponse(projects=[])
+    
+    # Build tree text representation
+    tree_text = build_tree_text(request.folders)
+    
+    print("=" * 60)
+    print("🔍 PROJECT DETECTION - Input Tree:")
+    print("-" * 60)
+    print(tree_text)
+    print("-" * 60)
+    
+    # Format the prompt
+    prompt = format_project_detection_prompt(tree_text)
+    
+    print(f"📝 Prompt length: {len(prompt)} chars")
+    
+    try:
+        # Use the LLM service to detect projects
+        response = service.llm_service.generate(
+            prompt=prompt,
+            system_prompt="你是一個專案結構分析專家。分析目錄結構並識別有意義的分組。只輸出JSON陣列。",
+            max_tokens=1000,
+        )
+        
+        # Log to file for debugging
+        log_file = Path(__file__).parent.parent / "project_detection.log"
+        with open(log_file, "w", encoding="utf-8") as f:
+            f.write("=" * 60 + "\n")
+            f.write("🔍 PROJECT DETECTION - Input Tree:\n")
+            f.write("-" * 60 + "\n")
+            f.write(tree_text + "\n")
+            f.write("-" * 60 + "\n")
+            f.write(f"📝 Prompt length: {len(prompt)} chars\n")
+            f.write("-" * 60 + "\n")
+            f.write("🤖 AI Response:\n")
+            f.write(response + "\n")
+            f.write("-" * 60 + "\n")
+        
+        print("-" * 60)
+        print("🤖 AI Response:")
+        print(response)
+        print("-" * 60)
+        
+        # Parse the response
+        projects = service.llm_service.parse_json_array(response)
+        
+        print(f"📦 Parsed projects ({len(projects)}):")
+        for p in projects:
+            print(f"   - {p}")
+        
+        # Normalize paths for comparison
+        def normalize_path(p):
+            return p.replace("/", "\\").lower().rstrip("\\")
+        
+        normalized_folders = [normalize_path(f) for f in request.folders]
+        
+        # Validate that returned paths exist in the input
+        valid_projects = []
+        for p in projects:
+            np = normalize_path(p)
+            # Check if this path is a prefix of any input folder, or equal
+            if any(nf.startswith(np) or np.startswith(nf) for nf in normalized_folders):
+                valid_projects.append(p)
+        
+        print(f"✅ Valid projects ({len(valid_projects)}):")
+        for p in valid_projects:
+            print(f"   - {p}")
+        print("=" * 60)
+        
+        # Also log to file
+        with open(log_file, "a", encoding="utf-8") as f:
+            f.write(f"📦 Parsed projects ({len(projects)}):\n")
+            for p in projects:
+                f.write(f"   - {p}\n")
+            f.write(f"✅ Valid projects ({len(valid_projects)}):\n")
+            for p in valid_projects:
+                f.write(f"   - {p}\n")
+            f.write("=" * 60 + "\n")
+        
+        return DetectProjectsResponse(projects=valid_projects)
+    
+    except Exception as e:
+        print(f"⚠️ Project detection failed: {e}")
+        import traceback
+        traceback.print_exc()
+        # Fallback: use top-level folders
+        top_level = set()
+        for folder in request.folders:
+            parts = folder.replace("/", "\\").split("\\")
+            if len(parts) >= 2:
+                top_level.add("\\".join(parts[:2]))
+        return DetectProjectsResponse(projects=list(top_level))
+

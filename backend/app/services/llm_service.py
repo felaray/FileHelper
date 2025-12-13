@@ -138,6 +138,64 @@ class LLMService:
         # If no match, try parsing the whole response
         return json.loads(response)
     
+    def generate(self, prompt: str, system_prompt: str = "你是一個智慧助手。", max_tokens: int = 500) -> str:
+        """
+        Generic text generation method
+        
+        Args:
+            prompt: User prompt
+            system_prompt: System instruction
+            max_tokens: Maximum tokens to generate
+            
+        Returns:
+            Generated text response
+        """
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ]
+        
+        text = self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+        
+        model_inputs = self.tokenizer([text], return_tensors="pt").to(self.device)
+        
+        with torch.no_grad():
+            generated_ids = self.model.generate(
+                **model_inputs,
+                max_new_tokens=max_tokens,
+                temperature=0.1,
+                do_sample=False,
+                pad_token_id=self.tokenizer.eos_token_id,
+            )
+        
+        generated_ids = [
+            output_ids[len(input_ids):]
+            for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
+        ]
+        
+        response = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
+        return response
+    
+    def parse_json_array(self, response: str) -> list:
+        """Parse JSON array from LLM response"""
+        response = response.strip()
+        
+        # Remove markdown code blocks
+        if response.startswith("```"):
+            lines = response.split("\n")
+            response = "\n".join(lines[1:-1] if lines[-1] == "```" else lines[1:])
+        
+        # Try to find JSON array
+        array_match = re.search(r'\[.*\]', response, re.DOTALL)
+        if array_match:
+            return json.loads(array_match.group())
+        
+        return json.loads(response)
+    
     def __del__(self):
         """Cleanup when service is destroyed"""
         if hasattr(self, 'model'):

@@ -214,7 +214,7 @@ class FolderAnalysisService:
         with torch.no_grad():
             generated_ids = self.model.generate(
                 **model_inputs,
-                max_new_tokens=512,  # More tokens for batch output
+                max_new_tokens=1024,  # Increased for larger folder outputs
                 temperature=0.1,
                 do_sample=False,
                 pad_token_id=self.tokenizer.eos_token_id,

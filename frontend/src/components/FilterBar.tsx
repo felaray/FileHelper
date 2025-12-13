@@ -2,11 +2,16 @@
 
 import { useMemo } from "react";
 
+interface TagLayers {
+    projects: [string, number][]; // [projectName, count]
+    fileTypes: [string, number][]; // [tagName, count]
+    special: [string, number][]; // [tagName, count]
+}
+
 interface FilterBarProps {
-    tags: [string, number][]; // [tagName, count]
+    tagLayers: TagLayers;
     activeTag: string | null;
     onTagSelect: (tag: string | null) => void;
-    duplicateCount?: number;
     isAnalyzing?: boolean;
 }
 
@@ -44,86 +49,117 @@ export function getTagColor(tag: string): string {
     return color;
 }
 
+// Project uses a distinct purple gradient
+const PROJECT_COLOR = "#8B5CF6";
+// Special uses orange/red
+const SPECIAL_COLOR = "#F97316";
+
 export function FilterBar({
-    tags,
+    tagLayers,
     activeTag,
     onTagSelect,
-    duplicateCount = 0,
     isAnalyzing = false,
 }: FilterBarProps) {
-    // Add duplicate as special tag if there are duplicates
-    const allTags = useMemo(() => {
-        if (duplicateCount > 0) {
-            return [["重複", duplicateCount] as [string, number], ...tags];
-        }
-        return tags;
-    }, [tags, duplicateCount]);
+    const hasAnyTags = tagLayers.projects.length > 0 ||
+        tagLayers.fileTypes.length > 0 ||
+        tagLayers.special.length > 0;
 
-    if (allTags.length === 0) {
-        return (
-            <div className="flex items-center gap-2 px-4 py-3 bg-gray-800/30 border-b border-gray-700/50">
-                <span className="text-sm text-gray-500">
-                    {isAnalyzing ? "正在分析 Tags..." : "尚無 Tags"}
-                </span>
-                {isAnalyzing && (
-                    <div className="w-4 h-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                )}
-            </div>
-        );
+    if (!hasAnyTags && !isAnalyzing) {
+        return null;
     }
 
+    const renderTagButton = (
+        tag: string,
+        count: number,
+        color: string,
+        type: "project" | "fileType" | "special"
+    ) => {
+        const isActive = activeTag === tag;
+
+        return (
+            <button
+                key={`${type}-${tag}`}
+                onClick={() => onTagSelect(isActive ? null : tag)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all flex-shrink-0"
+                style={
+                    isActive
+                        ? {
+                            background: `linear-gradient(135deg, ${color}, ${color}dd)`,
+                            color: "white",
+                            boxShadow: `0 4px 12px ${color}40`,
+                        }
+                        : {
+                            backgroundColor: `${color}15`,
+                            color: color,
+                            border: `1px solid ${color}40`,
+                        }
+                }
+            >
+                <span>{tag}</span>
+                <span
+                    className="px-1.5 py-0.5 rounded-full text-xs"
+                    style={{
+                        backgroundColor: isActive ? "rgba(255,255,255,0.2)" : `${color}20`,
+                    }}
+                >
+                    {count}
+                </span>
+            </button>
+        );
+    };
+
     return (
-        <div className="flex items-center gap-2 px-4 py-3 bg-gray-800/30 border-b border-gray-700/50 overflow-x-auto">
+        <div className="flex items-center gap-1 px-4 py-3 bg-gray-800/30 border-b border-gray-700/50 overflow-x-auto">
             {/* Clear filter button */}
             {activeTag && (
                 <button
                     onClick={() => onTagSelect(null)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30 transition-all flex-shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30 transition-all flex-shrink-0 mr-2"
                 >
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
-                    清除濾鏡
+                    清除
                 </button>
             )}
 
-            {/* Tag bubbles */}
-            {allTags.map(([tag, count]) => {
-                const isActive = activeTag === tag;
-                const isDuplicate = tag === "重複";
-                const tagColor = isDuplicate ? "#F97316" : getTagColor(tag);
+            {/* Layer 1: Projects */}
+            {tagLayers.projects.length > 0 && (
+                <>
+                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">專案</span>
+                    <div className="flex items-center gap-1.5">
+                        {tagLayers.projects.map(([tag, count]) =>
+                            renderTagButton(tag, count, PROJECT_COLOR, "project")
+                        )}
+                    </div>
+                    <div className="w-px h-6 bg-gray-600/50 mx-2 flex-shrink-0" />
+                </>
+            )}
 
-                return (
-                    <button
-                        key={tag}
-                        onClick={() => onTagSelect(isActive ? null : tag)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all flex-shrink-0`}
-                        style={
-                            isActive
-                                ? {
-                                    background: `linear-gradient(135deg, ${tagColor}, ${tagColor}dd)`,
-                                    color: "white",
-                                    boxShadow: `0 4px 12px ${tagColor}40`,
-                                }
-                                : {
-                                    backgroundColor: `${tagColor}15`,
-                                    color: tagColor,
-                                    border: `1px solid ${tagColor}40`,
-                                }
-                        }
-                    >
-                        <span>{tag}</span>
-                        <span
-                            className="px-1.5 py-0.5 rounded-full text-xs"
-                            style={{
-                                backgroundColor: isActive ? "rgba(255,255,255,0.2)" : `${tagColor}20`,
-                            }}
-                        >
-                            {count}
-                        </span>
-                    </button>
-                );
-            })}
+            {/* Layer 2: File Types */}
+            {tagLayers.fileTypes.length > 0 && (
+                <>
+                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">類型</span>
+                    <div className="flex items-center gap-1.5">
+                        {tagLayers.fileTypes.map(([tag, count]) =>
+                            renderTagButton(tag, count, getTagColor(tag), "fileType")
+                        )}
+                    </div>
+                </>
+            )}
+
+            {/* Layer 3: Special */}
+            {tagLayers.special.length > 0 && (
+                <>
+                    <div className="w-px h-6 bg-gray-600/50 mx-2 flex-shrink-0" />
+                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">特殊</span>
+                    <div className="flex items-center gap-1.5">
+                        {tagLayers.special.map(([tag, count]) =>
+                            renderTagButton(tag, count, SPECIAL_COLOR, "special")
+                        )}
+                    </div>
+                </>
+            )}
 
             {/* Analyzing indicator */}
             {isAnalyzing && (

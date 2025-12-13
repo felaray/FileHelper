@@ -64,6 +64,7 @@ export default function Home() {
   const [smartResults, setSmartResults] = useState<SmartClassification[]>([]);
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
   const [folderStats, setFolderStats] = useState<Map<string, { duration: number }>>(new Map());
+  const [projectRoots, setProjectRoots] = useState<string[]>([]);
 
   // New: Filter and selection state
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -81,16 +82,44 @@ export default function Home() {
     gpu_available: boolean;
   } | null>(null);
 
-  // Calculate unique tags with counts
-  const allTags = useMemo(() => {
-    const tagMap = new Map<string, number>();
+  // Calculate three-layer tags
+  const tagLayers = useMemo(() => {
+    // Layer 1: Projects (from projectRoots)
+    const projectTags = new Map<string, number>();
+    projectRoots.forEach(projectPath => {
+      // Extract project name from path
+      const parts = projectPath.replace(/\//g, "\\").split("\\");
+      const projectName = parts[parts.length - 1] || projectPath;
+      // Count files in this project
+      const count = smartResults.filter(file =>
+        file.path.replace(/\//g, "\\").startsWith(projectPath.replace(/\//g, "\\"))
+      ).length;
+      if (count > 0) {
+        projectTags.set(projectName, count);
+      }
+    });
+
+    // Layer 2: File type tags (from AI analysis)
+    const fileTypeTags = new Map<string, number>();
     smartResults.forEach(file => {
       file.tags.forEach(tag => {
-        tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+        fileTypeTags.set(tag, (fileTypeTags.get(tag) || 0) + 1);
       });
     });
-    return Array.from(tagMap.entries()).sort((a, b) => b[1] - a[1]);
-  }, [smartResults]);
+
+    // Layer 3: Special tags
+    const specialTags = new Map<string, number>();
+    if (duplicates.length > 0) {
+      const duplicateFileCount = duplicates.reduce((sum, d) => sum + d.paths.length, 0);
+      specialTags.set("重複", duplicateFileCount);
+    }
+
+    return {
+      projects: Array.from(projectTags.entries()).sort((a, b) => b[1] - a[1]),
+      fileTypes: Array.from(fileTypeTags.entries()).sort((a, b) => b[1] - a[1]),
+      special: Array.from(specialTags.entries()),
+    };
+  }, [smartResults, projectRoots, duplicates]);
 
   // Filter results based on active tag
   const filteredResults = useMemo(() => {
@@ -178,6 +207,7 @@ export default function Home() {
     setSmartResults([]);
     setDuplicates([]);
     setFolderStats(new Map());
+    setProjectRoots([]);
     setLogs([]);
     setActiveTag(null);
     setSelectedFile(null);
@@ -215,11 +245,38 @@ export default function Home() {
 
       if (isCancelledRef.current) return;
 
-      // Phase 2: Progressive folder analysis (streaming)
+      // Phase 2: Project detection
       setStatus("classifying");
       const folderMap = groupFilesByFolder(scanResult.files);
       const folders = Array.from(folderMap.keys());
 
+      setProgress({
+        phase: "偵測專案邊界...",
+        current: 0,
+        total: folders.length
+      });
+
+      // Call project detection API
+      try {
+        const projectResponse = await fetch("http://localhost:8000/api/folder/detect-projects", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ folders }),
+          signal: abortControllerRef.current.signal,
+        });
+        if (projectResponse.ok) {
+          const projectData = await projectResponse.json();
+          setProjectRoots(projectData.projects);
+          addLog("success", `偵測到 ${projectData.projects.length} 個專案`);
+        }
+      } catch (err) {
+        if ((err as Error).name === "AbortError") return;
+        console.error("Project detection failed:", err);
+      }
+
+      if (isCancelledRef.current) return;
+
+      // Phase 3: Progressive folder analysis (streaming)
       setProgress({
         phase: "AI 智慧分析中...",
         current: 0,
@@ -494,10 +551,9 @@ export default function Home() {
       {/* Filter Bar - B區 */}
       {(smartResults.length > 0 || isAnalyzing) && (
         <FilterBar
-          tags={allTags}
+          tagLayers={tagLayers}
           activeTag={activeTag}
           onTagSelect={setActiveTag}
-          duplicateCount={duplicates.length}
           isAnalyzing={isAnalyzing}
         />
       )}
