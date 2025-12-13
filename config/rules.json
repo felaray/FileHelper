@@ -1,0 +1,303 @@
+{
+    "rules": [
+        {
+            "matchPathKeywords": [
+                "invoice",
+                "發票",
+                "receipt",
+                "收據"
+            ],
+            "matchExtensions": [
+                ".pdf",
+                ".xlsx",
+                ".jpg",
+                ".png"
+            ],
+            "category": "spreadsheets_finance",
+            "weight": 10,
+            "reason": "路徑包含發票/收據關鍵字"
+        },
+        {
+            "matchPathKeywords": [
+                "tax",
+                "報稅",
+                "稅務",
+                "會計"
+            ],
+            "matchExtensions": [
+                ".pdf",
+                ".xlsx",
+                ".xls"
+            ],
+            "category": "spreadsheets_finance",
+            "weight": 10,
+            "reason": "路徑包含稅務關鍵字"
+        },
+        {
+            "matchPathKeywords": [
+                "contract",
+                "合約",
+                "協議",
+                "合同"
+            ],
+            "matchExtensions": [
+                ".pdf",
+                ".docx",
+                ".doc"
+            ],
+            "category": "work_docs",
+            "weight": 9,
+            "reason": "路徑包含合約關鍵字"
+        },
+        {
+            "matchPathKeywords": [
+                "screenshot",
+                "截圖",
+                "螢幕擷取"
+            ],
+            "matchExtensions": [
+                ".png",
+                ".jpg",
+                ".jpeg"
+            ],
+            "category": "images",
+            "weight": 8,
+            "reason": "路徑包含截圖關鍵字"
+        },
+        {
+            "matchPathKeywords": [
+                "photo",
+                "照片",
+                "相片",
+                "pictures"
+            ],
+            "matchExtensions": [
+                ".jpg",
+                ".jpeg",
+                ".png",
+                ".heic"
+            ],
+            "category": "images",
+            "weight": 8,
+            "reason": "路徑包含照片關鍵字"
+        },
+        {
+            "matchPathKeywords": [
+                "download",
+                "downloads",
+                "下載"
+            ],
+            "matchExtensions": [],
+            "category": "temp_cache",
+            "weight": 3,
+            "reason": "位於下載資料夾 (低信心)"
+        },
+        {
+            "matchPathKeywords": [
+                "node_modules",
+                "__pycache__",
+                ".cache"
+            ],
+            "matchExtensions": [],
+            "category": "temp_cache",
+            "weight": 10,
+            "reason": "套件/快取資料夾"
+        },
+        {
+            "matchPathKeywords": [
+                "backup",
+                "備份",
+                "bak",
+                "old"
+            ],
+            "matchExtensions": [
+                ".bak",
+                ".backup",
+                ".old"
+            ],
+            "category": "backups",
+            "weight": 8,
+            "reason": "路徑或副檔名指向備份"
+        },
+        {
+            "matchPathKeywords": [
+                "src",
+                "source",
+                "lib",
+                "components"
+            ],
+            "matchExtensions": [
+                ".ts",
+                ".tsx",
+                ".js",
+                ".jsx",
+                ".py",
+                ".cs",
+                ".go"
+            ],
+            "category": "code",
+            "weight": 7,
+            "reason": "路徑包含程式碼資料夾關鍵字"
+        }
+    ],
+    "categories": {
+        "work_docs": {
+            "label": "工作文件",
+            "description": "文件、報告、筆記等",
+            "extensions": [
+                ".doc",
+                ".docx",
+                ".pdf",
+                ".md",
+                ".txt",
+                ".rtf",
+                ".odt"
+            ]
+        },
+        "spreadsheets_finance": {
+            "label": "表格/財務",
+            "description": "試算表、發票、財務報表",
+            "extensions": [
+                ".xlsx",
+                ".xls",
+                ".csv",
+                ".ods"
+            ]
+        },
+        "presentations": {
+            "label": "簡報",
+            "description": "投影片、演示文稿",
+            "extensions": [
+                ".pptx",
+                ".ppt",
+                ".key",
+                ".odp"
+            ]
+        },
+        "images": {
+            "label": "圖片",
+            "description": "照片、截圖、圖形",
+            "extensions": [
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".gif",
+                ".webp",
+                ".svg",
+                ".bmp",
+                ".ico",
+                ".psd"
+            ]
+        },
+        "videos": {
+            "label": "影片",
+            "description": "影片檔案",
+            "extensions": [
+                ".mp4",
+                ".mov",
+                ".mkv",
+                ".avi",
+                ".wmv",
+                ".flv",
+                ".webm"
+            ]
+        },
+        "audio": {
+            "label": "音訊",
+            "description": "音樂、錄音",
+            "extensions": [
+                ".mp3",
+                ".wav",
+                ".m4a",
+                ".flac",
+                ".aac",
+                ".ogg",
+                ".wma"
+            ]
+        },
+        "code": {
+            "label": "程式碼",
+            "description": "原始碼檔案",
+            "extensions": [
+                ".ts",
+                ".js",
+                ".py",
+                ".cs",
+                ".go",
+                ".java",
+                ".cpp",
+                ".c",
+                ".h",
+                ".rs",
+                ".swift",
+                ".kt",
+                ".rb",
+                ".php",
+                ".vue",
+                ".jsx",
+                ".tsx",
+                ".json",
+                ".yaml",
+                ".yml",
+                ".xml",
+                ".html",
+                ".css",
+                ".scss",
+                ".sql",
+                ".sh",
+                ".bat",
+                ".ps1"
+            ]
+        },
+        "archives": {
+            "label": "壓縮檔",
+            "description": "壓縮檔案",
+            "extensions": [
+                ".zip",
+                ".7z",
+                ".rar",
+                ".tar",
+                ".gz",
+                ".bz2",
+                ".xz"
+            ]
+        },
+        "apps_installers": {
+            "label": "安裝檔",
+            "description": "應用程式安裝檔",
+            "extensions": [
+                ".exe",
+                ".msi",
+                ".dmg",
+                ".pkg",
+                ".deb",
+                ".rpm",
+                ".apk",
+                ".app"
+            ]
+        },
+        "temp_cache": {
+            "label": "暫存/快取",
+            "description": "臨時檔案、快取",
+            "extensions": [
+                ".tmp",
+                ".cache",
+                ".log"
+            ]
+        },
+        "backups": {
+            "label": "備份",
+            "description": "備份檔案",
+            "extensions": [
+                ".bak",
+                ".backup",
+                ".old"
+            ]
+        },
+        "unknown": {
+            "label": "未分類",
+            "description": "無法自動識別的檔案",
+            "extensions": []
+        }
+    }
+}
