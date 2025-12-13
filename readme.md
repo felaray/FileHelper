@@ -1,61 +1,75 @@
-# FileHelper
+# FileHelper v0.1
 
-**AI 驅動的智慧檔案分類與重複偵測工具**
+**AI 驅動的智慧檔案分類與管理工具**
 
-利用本地 LLM (ROCm 7 + AMD GPU) 分析檔案路徑語意，結合規則引擎進行智慧分類，並透過 Hash 比對找出重複檔案。
+使用本地 LLM (ROCm 7 + AMD GPU) 智慧分析資料夾結構，理解檔案用途與歸屬，並偵測重複檔案。
 
 ---
 
 ## ✨ 功能特色
 
-### 🏷️ 智慧分類
-- **規則引擎**：依據路徑關鍵字 + 副檔名快速分類 (毫秒級)
-- **LLM 分析**：透過本地 LLM 理解路徑語意，提供更精準的分類建議
-- **信心分數**：每個分類結果都附帶信心分數和判斷原因
+### 🧠 智慧資料夾分析
+- **資料夾上下文理解**：AI 一次分析整個資料夾的檔案列表，理解上下文關係
+- **豐富輸出資訊**：
+  - `file_type`: 檔案類型 (如: SSL憑證、設定檔、原始碼)
+  - `project`: 所屬專案 (從路徑推斷)
+  - `purpose`: 用途說明
+  - `tags`: 相關標籤
+  - `category`: 歸類類別
+- **.txt 特例處理**：小型文字檔會讀取內容輔助判斷
 
-### 🔍 重複檔案偵測
-- **完全重複**：SHA-256 Hash 比對，找出內容完全相同的檔案
-- **效能優化**：先用檔案大小分桶，再計算 Hash，大幅減少 I/O
+### �️ 三種檢視模式
+| 模式 | 說明 |
+|------|------|
+| **分類結果** | 按類別或專案分組，可切換 |
+| **樹狀檢視** | 類似檔案總管的資料夾結構 |
+| **重複檔案** | SHA-256 Hash 比對找出的重複檔案 |
 
-### 🖼️ 圖片內容分析 (規劃中)
-- 使用 Vision LLM 分析圖片內容
-- 自動識別截圖、文件照片、照片類型
+### 📁 檔案總管整合
+- 點擊檔案名稱 → 在檔案總管中顯示並選取
+- 點擊資料夾路徑 → 直接開啟資料夾
+
+### � 日誌與進度
+- 即時進度條
+- 詳細操作日誌 (含時間戳記和耗時)
+- 可隨時取消分析
 
 ---
 
 ## 🏗️ 技術架構
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    FileHelper                           │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│   ┌─────────────────────────────────────────────────┐   │
-│   │          Next.js (Frontend + API Gateway)       │   │
-│   │                 localhost:3000                  │   │
-│   │                                                 │   │
-│   │   ┌──────────┐ ┌──────────┐ ┌───────────────┐   │   │
-│   │   │   掃描    │ │  分類     │ │   重複偵測    │   │   │
-│   │   │   UI     │ │  結果     │ │   結果       │   │   │
-│   │   └──────────┘ └──────────┘ └───────────────┘   │   │
-│   └──────────────────────┬──────────────────────────┘   │
-│                          │ HTTP API                     │
-│   ┌──────────────────────▼──────────────────────────┐   │
-│   │         Python FastAPI (LLM Service)            │   │
-│   │                 localhost:8000                  │   │
-│   │                                                 │   │
-│   │   ┌─────────────────────────────────────────┐   │   │
-│   │   │       PyTorch + ROCm 7 RC               │   │   │
-│   │   │   ┌─────────────┐  ┌─────────────────┐  │   │   │
-│   │   │   │ Qwen2.5     │  │ LLaVA (Vision)  │  │   │   │
-│   │   │   │ 路徑分類     │  │ 圖片分析        │  │   │   │
-│   │   │   └─────────────┘  └─────────────────┘  │   │   │
-│   │   └─────────────────────────────────────────┘   │   │
-│   └─────────────────────────────────────────────────┘   │
-│                          │                              │
-│                    AMD GPU (9070 XT)                    │
-│                       ROCm 7 RC                         │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                     FileHelper v0.1                          │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│   ┌────────────────── Next.js 16 ──────────────────────┐    │
+│   │                 localhost:3000                      │    │
+│   │                                                     │    │
+│   │  ┌──────────────┐ ┌─────────────┐ ┌────────────┐   │    │
+│   │  │ SmartCategory │ │  TreeView  │ │ Duplicates │   │    │
+│   │  │    View       │ │  資料夾樹   │ │  重複列表   │   │    │
+│   │  └──────────────┘ └─────────────┘ └────────────┘   │    │
+│   │                                                     │    │
+│   │        API Routes: /scan, /duplicates, /open        │    │
+│   └─────────────────────────┬───────────────────────────┘    │
+│                             │ HTTP                           │
+│   ┌─────────────────────────▼───────────────────────────┐    │
+│   │            Python FastAPI + ROCm 7                   │    │
+│   │                 localhost:8000                       │    │
+│   │                                                      │    │
+│   │   ┌─────────────────────────────────────────────┐   │    │
+│   │   │      FolderAnalysisService                  │   │    │
+│   │   │   ┌───────────────────────────────────┐     │   │    │
+│   │   │   │   Qwen/Qwen2.5-3B-Instruct        │     │   │    │
+│   │   │   │   批次資料夾分析 (一次一個資料夾)    │     │   │    │
+│   │   │   └───────────────────────────────────┘     │   │    │
+│   │   └─────────────────────────────────────────────┘   │    │
+│   └──────────────────────────────────────────────────────┘    │
+│                             │                                 │
+│                    AMD GPU (ROCm 7 RC)                        │
+│                    RX 9070 XT / RDNA 4                        │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -64,171 +78,166 @@
 
 ```
 FileHelper/
-├── frontend/                    # Next.js 前端
+├── frontend/                      # Next.js 前端
 │   ├── src/
-│   │   ├── app/                 # App Router
-│   │   │   ├── page.tsx         # 主頁面
-│   │   │   ├── settings/        # 設定頁面
-│   │   │   └── api/             # API Routes (Gateway)
-│   │   ├── components/          # React 元件
-│   │   │   ├── FileTree.tsx
-│   │   │   ├── CategoryView.tsx
-│   │   │   └── DuplicateList.tsx
-│   │   ├── lib/                 # 工具函式
-│   │   │   ├── scanner.ts       # 檔案掃描
-│   │   │   ├── hasher.ts        # Hash 計算
-│   │   │   └── rules.ts         # 規則引擎
+│   │   ├── app/
+│   │   │   ├── page.tsx           # 主頁面
+│   │   │   └── api/
+│   │   │       ├── scan/          # 檔案掃描
+│   │   │       ├── duplicates/    # 重複偵測
+│   │   │       └── open/          # 開啟路徑
+│   │   ├── components/
+│   │   │   ├── SmartCategoryView  # 分類/專案檢視
+│   │   │   ├── TreeView           # 樹狀檔案結構
+│   │   │   ├── DuplicateList      # 重複檔案列表
+│   │   │   └── LogModal           # 日誌光箱
+│   │   ├── lib/
+│   │   │   ├── scanner.ts         # 檔案掃描
+│   │   │   ├── hasher.ts          # Hash 計算
+│   │   │   └── api.ts             # 後端 API 客戶端
 │   │   └── types/
-│   │       └── index.ts
-│   ├── package.json
-│   └── next.config.ts
+│   │       └── index.ts           # 型別定義
+│   └── package.json
 │
-├── backend/                     # Python FastAPI 後端
+├── backend/                       # Python FastAPI 後端
 │   ├── app/
-│   │   ├── main.py              # FastAPI 入口
+│   │   ├── main.py                # FastAPI 入口
 │   │   ├── routers/
-│   │   │   ├── classify.py      # 分類 API
-│   │   │   └── vision.py        # 圖片分析 API
+│   │   │   ├── classify.py        # 舊版分類 API
+│   │   │   └── folder_router.py   # 資料夾分析 API
 │   │   ├── services/
-│   │   │   ├── llm_service.py   # LLM 推理服務
-│   │   │   └── vision_service.py
+│   │   │   ├── llm_service.py     # LLM 服務
+│   │   │   └── folder_service.py  # 資料夾分析服務
 │   │   ├── models/
-│   │   │   └── schemas.py       # Pydantic schemas
+│   │   │   └── schemas.py         # Pydantic schemas
 │   │   └── prompts/
-│   │       ├── classify.py      # 分類 prompts
-│   │       └── vision.py        # 圖片分析 prompts
-│   ├── requirements.txt
-│   └── pyproject.toml
+│   │       ├── classify.py        # 分類 prompts
+│   │       └── folder_analysis.py # 資料夾分析 prompts
+│   └── requirements.txt
 │
-├── config/
-│   ├── rules.json               # 分類規則
-│   └── categories.json          # 類別定義
-│
-├── README.md
-└── docker-compose.yml           # (可選) 容器化部署
+└── README.md
 ```
 
 ---
 
 ## 🔧 環境需求
 
-### 硬體
-- **GPU**: AMD Radeon RX 9070 XT / 9070 / 9060 XT (RDNA 4)
-- **VRAM**: 16GB (可跑 14B 參數模型)
-
-### 軟體
-- **OS**: Windows 11
-- **Python**: 3.13
-- **Node.js**: 20+
-- **Visual Studio 2022** (含 MSVC v143, C++ ATL, CMake Tools, Windows 11 SDK)
-
-### ROCm 7 RC 安裝
-```powershell
-# 建立 Python 虛擬環境
-py -V:3.13 -m venv .venv
-.\.venv\Scripts\activate
-
-# 安裝 PyTorch (RDNA 4)
-python -m pip install --index-url https://d2awnip2yjpvqn.cloudfront.net/v2/gfx120X-all/ torch torchvision torchaudio
-
-# 驗證
-python -c "import torch; print(torch.cuda.is_available())"
-```
+| 項目 | 需求 |
+|------|------|
+| **OS** | Windows 11 |
+| **GPU** | AMD RDNA 4 (RX 9070 XT/9070/9060 XT) |
+| **VRAM** | 16GB+ (3B 模型約 3GB) |
+| **Python** | 3.13 |
+| **Node.js** | 20+ |
 
 ---
 
 ## 🚀 快速開始
 
-### 1. 克隆專案
-```bash
-git clone https://github.com/yourusername/FileHelper.git
-cd FileHelper
-```
-
-### 2. 啟動後端 (Python)
+### 1. 後端 (Python + ROCm)
 ```powershell
 cd backend
 py -V:3.13 -m venv .venv
 .\.venv\Scripts\activate
+
+# ROCm 7 PyTorch (RDNA 4)
+pip install --index-url https://d2awnip2yjpvqn.cloudfront.net/v2/gfx120X-all/ torch torchvision torchaudio
+
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-### 3. 啟動前端 (Next.js)
+### 2. 前端 (Next.js)
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-### 4. 開啟瀏覽器
-訪問 http://localhost:3000
+### 3. 開啟瀏覽器
+http://localhost:3000
 
 ---
 
 ## 📊 分類類別
 
-| 類別 | 說明 | 範例副檔名 |
-|------|------|-----------|
-| `work_docs` | 工作文件 | .doc, .docx, .pdf, .md |
-| `spreadsheets_finance` | 表格/財務 | .xlsx, .csv |
-| `presentations` | 簡報 | .pptx, .key |
-| `images` | 圖片 | .png, .jpg, .webp, .svg |
-| `videos` | 影片 | .mp4, .mov, .mkv |
-| `audio` | 音訊 | .mp3, .wav, .m4a |
-| `code` | 程式碼 | .ts, .py, .cs, .go |
-| `archives` | 壓縮檔 | .zip, .7z, .rar |
-| `apps_installers` | 安裝檔 | .exe, .msi, .dmg |
-| `temp_cache` | 暫存/快取 | tmp, cache, node_modules |
-| `backups` | 備份 | .bak, .backup |
-| `unknown` | 未分類 | - |
+| 類別 | 中文 | 顏色 |
+|------|------|------|
+| `work_docs` | 工作文件 | 🔵 藍色 |
+| `spreadsheets_finance` | 表格/財務 | 🟢 綠色 |
+| `presentations` | 簡報 | 🟡 琥珀 |
+| `images` | 圖片 | 🩷 粉紅 |
+| `videos` | 影片 | 🟣 紫色 |
+| `audio` | 音訊 | 🔵 青色 |
+| `code` | 程式碼 | 💙 靛藍 |
+| `archives` | 壓縮檔 | ⚪ 石灰 |
+| `apps_installers` | 安裝檔 | 🔴 紅色 |
+| `temp_cache` | 暫存/快取 | ⚫ 灰色 |
+| `backups` | 備份 | 🟠 橙色 |
+| `certificates` | 憑證/安全 | 🩵 青綠 |
+| `config` | 設定檔 | 💜 紫色 |
+| `data` | 資料檔 | 🩵 天藍 |
+| `unknown` | 未分類 | ⚫ 灰色 |
 
 ---
 
-## 🧠 LLM 模型建議
+## 📄 API 端點
 
-| 模型 | VRAM | 用途 | 建議 |
-|------|------|------|------|
-| `Qwen/Qwen2.5-7B-Instruct` | ~5GB | 快速分類 | 開發測試用 |
-| `Qwen/Qwen2.5-14B-Instruct` | ~10GB | 生產分類 | ⭐ 推薦 |
-| `llava-hf/llava-v1.6-mistral-7b-hf` | ~8GB | 圖片分析 | Vision 功能 |
+### 後端 (localhost:8000)
+
+| 方法 | 路徑 | 說明 |
+|------|------|------|
+| GET | `/health` | 健康檢查 |
+| POST | `/api/folder/analyze` | 智慧資料夾分析 |
+| POST | `/api/classify` | 舊版檔案分類 |
+
+### 前端 API Routes (localhost:3000)
+
+| 方法 | 路徑 | 說明 |
+|------|------|------|
+| POST | `/api/scan` | 掃描目錄 |
+| POST | `/api/duplicates` | 偵測重複檔案 |
+| POST | `/api/open` | 開啟檔案/資料夾 |
 
 ---
 
-## 📄 輸出格式
+## � 輸出範例
 
-### 分類結果
+### 智慧分類結果
 ```json
 {
-  "files": [
+  "results": [
     {
-      "path": "D:/Downloads/report_final.pdf",
-      "ext": ".pdf",
-      "size": 1234567,
-      "category": "work_docs",
-      "subcategory": null,
-      "confidence": 0.85,
-      "reasons": ["ext:.pdf -> work_docs", "llm: 檔名包含 report，判斷為工作文件"]
+      "path": "E:/Dev/Project/cert/server.crt",
+      "filename": "server.crt",
+      "file_type": "SSL 憑證",
+      "project": "Project",
+      "purpose": "HTTPS 加密用的伺服器憑證",
+      "tags": ["security", "ssl", "web"],
+      "category": "certificates",
+      "confidence": 0.9,
+      "llm_used": true
     }
-  ]
+  ],
+  "folders_processed": 5,
+  "total_files": 42
 }
 ```
 
-### 重複檔案
-```json
-{
-  "duplicates": [
-    {
-      "hash": "sha256:a1b2c3...",
-      "size": 1234567,
-      "paths": [
-        "D:/Downloads/report.pdf",
-        "D:/Work/Archive/report.pdf"
-      ]
-    }
-  ]
-}
-```
+---
+
+## 🗺️ Roadmap
+
+### v0.2 (規劃中)
+- [ ] 圖片內容分析 (Vision LLM)
+- [ ] 批次檔案操作 (移動、刪除)
+- [ ] 分類規則自訂
+- [ ] 匯出報告 (CSV, JSON)
+
+### v0.3 (規劃中)
+- [ ] 監控模式 (Watch Mode)
+- [ ] 自動分類與整理
+- [ ] 多語言支援
 
 ---
 
