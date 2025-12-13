@@ -103,8 +103,14 @@ async def analyze_by_folders(request: FolderAnalyzeRequest) -> FolderAnalyzeResp
     )
 
 
+class SingleFolderRequest(BaseModel):
+    """Request to analyze a single folder"""
+    folder_path: str
+    filenames: list[str]
+
+
 @router.post("/analyze-single-folder")
-async def analyze_single_folder(folder_path: str, filenames: list[str]):
+async def analyze_single_folder(request: SingleFolderRequest):
     """
     Analyze a single folder with given filenames
     Useful for streaming/progressive analysis
@@ -112,12 +118,13 @@ async def analyze_single_folder(folder_path: str, filenames: list[str]):
     service = get_folder_service()
     
     # Construct full paths
-    folder = Path(folder_path)
-    file_paths = [str(folder / name) for name in filenames]
+    folder = Path(request.folder_path)
+    file_paths = [str(folder / name) for name in request.filenames]
     
-    results = service.analyze_folder(folder_path, filenames, file_paths)
+    results = service.analyze_folder(request.folder_path, request.filenames, file_paths)
     
     return {
-        "folder": folder_path,
+        "folder": request.folder_path,
         "results": [r.to_dict() for r in results],
     }
+

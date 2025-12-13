@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
-import { SmartCategoryView } from "@/components/SmartCategoryView";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { FilterBar } from "@/components/FilterBar";
 import { TreeView } from "@/components/TreeView";
-import { DuplicateList } from "@/components/DuplicateList";
+import { FileInspector } from "@/components/FileInspector";
 import { LogModal, type LogEntry } from "@/components/LogModal";
 import type { FileInfo, DuplicateGroup, SmartClassification } from "@/types";
-import { analyzeByFolders } from "@/lib/api";
 
-type Tab = "classify" | "tree" | "duplicates";
 type Status = "idle" | "scanning" | "classifying" | "detecting" | "error" | "cancelled";
 
 interface ProgressState {
@@ -27,9 +25,22 @@ function formatTime(date: Date): string {
   });
 }
 
+// Group files by folder
+function groupFilesByFolder(files: FileInfo[]): Map<string, FileInfo[]> {
+  const folderMap = new Map<string, FileInfo[]>();
+  for (const file of files) {
+    const folder = file.path.substring(0, file.path.lastIndexOf("\\")) ||
+      file.path.substring(0, file.path.lastIndexOf("/"));
+    if (!folderMap.has(folder)) {
+      folderMap.set(folder, []);
+    }
+    folderMap.get(folder)!.push(file);
+  }
+  return folderMap;
+}
+
 export default function Home() {
   const [path, setPath] = useState("");
-  const [tab, setTab] = useState<Tab>("classify");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +63,11 @@ export default function Home() {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [smartResults, setSmartResults] = useState<SmartClassification[]>([]);
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
+  const [folderStats, setFolderStats] = useState<Map<string, { duration: number }>>(new Map());
+
+  // New: Filter and selection state
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<SmartClassification | null>(null);
 
   // Stats
   const [scanTime, setScanTime] = useState(0);
@@ -65,6 +81,28 @@ export default function Home() {
     gpu_available: boolean;
   } | null>(null);
 
+  // Calculate unique tags with counts
+  const allTags = useMemo(() => {
+    const tagMap = new Map<string, number>();
+    smartResults.forEach(file => {
+      file.tags.forEach(tag => {
+        tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+      });
+    });
+    return Array.from(tagMap.entries()).sort((a, b) => b[1] - a[1]);
+  }, [smartResults]);
+
+  // Filter results based on active tag
+  const filteredResults = useMemo(() => {
+    if (!activeTag) return smartResults;
+    if (activeTag === "重複") {
+      // Special filter for duplicates
+      const duplicatePaths = new Set(duplicates.flatMap(d => d.paths));
+      return smartResults.filter(file => duplicatePaths.has(file.path));
+    }
+    return smartResults.filter(file => file.tags.includes(activeTag));
+  }, [smartResults, activeTag, duplicates]);
+
   // Add log entry
   const addLog = useCallback((type: LogEntry["type"], message: string, duration?: number) => {
     setLogs((prev) => [
@@ -77,6 +115,19 @@ export default function Home() {
       },
     ]);
   }, []);
+
+  // Function to open file/folder in Windows Explorer
+  const openPath = async (filePath: string, openFolder: boolean) => {
+    try {
+      await fetch("/api/open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filePath, openFolder }),
+      });
+    } catch (error) {
+      console.error("Failed to open path:", error);
+    }
+  };
 
   // Check backend health
   const checkHealth = useCallback(async () => {
@@ -126,7 +177,10 @@ export default function Home() {
     setFiles([]);
     setSmartResults([]);
     setDuplicates([]);
+    setFolderStats(new Map());
     setLogs([]);
+    setActiveTag(null);
+    setSelectedFile(null);
     isCancelledRef.current = false;
     abortControllerRef.current = new AbortController();
 
@@ -161,34 +215,70 @@ export default function Home() {
 
       if (isCancelledRef.current) return;
 
-      // Phase 2: Smart folder analysis
+      // Phase 2: Progressive folder analysis (streaming)
       setStatus("classifying");
+      const folderMap = groupFilesByFolder(scanResult.files);
+      const folders = Array.from(folderMap.keys());
+
       setProgress({
         phase: "AI 智慧分析中...",
         current: 0,
-        total: scanResult.files.length
+        total: folders.length
       });
+      setFoldersProcessed(0);
 
       const classifyStart = Date.now();
-      addLog("info", `開始 AI 資料夾分析...`);
+      addLog("info", `開始 AI 資料夾分析 (${folders.length} 個資料夾)...`);
 
-      try {
-        const analyzeResult = await analyzeByFolders(
-          scanResult.files,
-          abortControllerRef.current.signal
-        );
+      // Analyze each folder progressively
+      for (let i = 0; i < folders.length; i++) {
+        if (isCancelledRef.current) return;
 
-        const classifyDuration = Date.now() - classifyStart;
-        setSmartResults(analyzeResult.results);
-        setFoldersProcessed(analyzeResult.folders_processed);
+        const folder = folders[i];
+        const folderFiles = folderMap.get(folder)!;
+        const folderStart = Date.now();
 
-        addLog("success", `分析完成: ${analyzeResult.folders_processed} 個資料夾, ${analyzeResult.total_files} 個檔案`, classifyDuration);
-      } catch (err) {
-        if ((err as Error).name === "AbortError") {
-          return;
+        try {
+          const response = await fetch("http://localhost:8000/api/folder/analyze-single-folder", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              folder_path: folder,
+              filenames: folderFiles.map(f => f.name)
+            }),
+            signal: abortControllerRef.current.signal,
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            const folderDuration = Date.now() - folderStart;
+
+            // Progressively add results
+            setSmartResults(prev => [...prev, ...data.results]);
+
+            // Track folder stats
+            setFolderStats(prev => {
+              const next = new Map(prev);
+              next.set(folder, { duration: folderDuration });
+              return next;
+            });
+          }
+        } catch (err) {
+          if ((err as Error).name === "AbortError") return;
+          console.error(`Failed to analyze folder ${folder}:`, err);
         }
-        addLog("error", `分析失敗: ${(err as Error).message}`);
+
+        setFoldersProcessed(i + 1);
+        setProgress({
+          phase: `分析中... (${i + 1}/${folders.length})`,
+          current: i + 1,
+          total: folders.length,
+          currentFolder: folder
+        });
       }
+
+      const classifyDuration = Date.now() - classifyStart;
+      addLog("success", `分析完成: ${folders.length} 個資料夾`, classifyDuration);
 
       if (isCancelledRef.current) return;
 
@@ -244,9 +334,10 @@ export default function Home() {
 
   const progressPercent = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
   const isRunning = status === "scanning" || status === "classifying" || status === "detecting";
+  const isAnalyzing = status === "classifying";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
+    <div className="h-screen flex flex-col bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
       {/* Log Modal */}
       <LogModal
         isOpen={isLogOpen}
@@ -254,9 +345,9 @@ export default function Home() {
         logs={logs}
       />
 
-      {/* Header */}
-      <header className="border-b border-gray-700/50 bg-gray-900/50 backdrop-blur-xl sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4">
+      {/* Header - A區 */}
+      <header className="border-b border-gray-700/50 bg-gray-900/50 backdrop-blur-xl flex-shrink-0">
+        <div className="px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
@@ -271,6 +362,23 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-4">
+              {/* Stats when results available */}
+              {smartResults.length > 0 && (
+                <div className="flex items-center gap-4 text-sm">
+                  <span className="text-gray-400">
+                    📁 {foldersProcessed} 資料夾
+                  </span>
+                  <span className="text-gray-400">
+                    📄 {smartResults.length} 檔案
+                  </span>
+                  {duplicates.length > 0 && (
+                    <span className="text-orange-400">
+                      ⚠️ {duplicates.length} 組重複
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Log button */}
               <button
                 onClick={() => setIsLogOpen(true)}
@@ -305,32 +413,26 @@ export default function Home() {
               </div>
             </div>
           </div>
-        </div>
-      </header>
 
-      {/* Main content */}
-      <main className="max-w-6xl mx-auto px-6 py-8">
-        {/* Input section */}
-        <div className="bg-gray-800/50 rounded-2xl p-6 border border-gray-700/50 mb-8">
-          <div className="flex flex-col md:flex-row gap-4">
+          {/* Input section */}
+          <div className="mt-4 flex gap-4">
             <div className="flex-1">
-              <label className="block text-sm text-gray-400 mb-2">掃描路徑</label>
               <input
                 type="text"
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
-                placeholder="例如: C:\Users\YourName\Documents"
+                placeholder="輸入掃描路徑，例如: C:\Users\YourName\Documents"
                 disabled={isRunning}
-                className="w-full px-4 py-3 bg-gray-900/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 disabled:opacity-50"
+                className="w-full px-4 py-2.5 bg-gray-900/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 disabled:opacity-50"
               />
             </div>
-            <div className="flex items-end gap-3">
+            <div className="flex items-center gap-3">
               {isRunning ? (
                 <button
                   onClick={handleCancel}
-                  className="px-6 py-3 bg-red-500 text-white font-medium rounded-xl hover:bg-red-600 transition-all flex items-center gap-2"
+                  className="px-5 py-2.5 bg-red-500 text-white font-medium rounded-xl hover:bg-red-600 transition-all flex items-center gap-2"
                 >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
                   停止
@@ -339,7 +441,7 @@ export default function Home() {
                 <button
                   onClick={handleScan}
                   disabled={!backendStatus?.connected}
-                  className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-medium rounded-xl hover:from-blue-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className="px-5 py-2.5 bg-gradient-to-r from-blue-500 to-purple-600 text-white font-medium rounded-xl hover:from-blue-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
                   開始分析
                 </button>
@@ -349,14 +451,14 @@ export default function Home() {
 
           {/* Progress bar */}
           {isRunning && (
-            <div className="mt-6">
-              <div className="flex items-center justify-between mb-2">
+            <div className="mt-4">
+              <div className="flex items-center justify-between mb-1.5">
                 <span className="text-sm text-gray-300">{progress.phase}</span>
                 {progress.total > 0 && (
                   <span className="text-sm text-gray-400">{progressPercent}%</span>
                 )}
               </div>
-              <div className="h-3 bg-gray-700 rounded-full overflow-hidden">
+              <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
                 <div
                   className={`h-full bg-gradient-to-r from-blue-500 to-purple-600 transition-all duration-300 ease-out ${progress.total === 0 ? "animate-pulse w-full" : ""
                     }`}
@@ -364,17 +466,17 @@ export default function Home() {
                 />
               </div>
               {progress.currentFolder && (
-                <p className="mt-2 text-xs text-gray-500 truncate">
+                <p className="mt-1 text-xs text-gray-500 truncate">
                   {progress.currentFolder}
                 </p>
               )}
             </div>
           )}
 
-          {/* Cancelled state */}
+          {/* Error/Cancelled state */}
           {status === "cancelled" && (
-            <div className="mt-4 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl text-yellow-400 text-sm flex items-center gap-2">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="mt-3 p-2.5 bg-yellow-500/10 border border-yellow-500/30 rounded-xl text-yellow-400 text-sm flex items-center gap-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
               分析已取消
@@ -382,98 +484,62 @@ export default function Home() {
           )}
 
           {error && (
-            <div className="mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">
+            <div className="mt-3 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">
               {error}
             </div>
           )}
         </div>
+      </header>
 
-        {/* Stats */}
-        {files.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-              <p className="text-sm text-gray-400">檔案總數</p>
-              <p className="text-2xl font-bold text-white">{files.length}</p>
-            </div>
-            <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-              <p className="text-sm text-gray-400">資料夾數</p>
-              <p className="text-2xl font-bold text-purple-400">{foldersProcessed}</p>
-            </div>
-            <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-              <p className="text-sm text-gray-400">重複群組</p>
-              <p className="text-2xl font-bold text-red-400">{duplicates.length}</p>
-            </div>
-            <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700/50">
-              <p className="text-sm text-gray-400">總耗時</p>
-              <p className="text-2xl font-bold text-green-400">{(totalTime / 1000).toFixed(1)}s</p>
-            </div>
+      {/* Filter Bar - B區 */}
+      {(smartResults.length > 0 || isAnalyzing) && (
+        <FilterBar
+          tags={allTags}
+          activeTag={activeTag}
+          onTagSelect={setActiveTag}
+          duplicateCount={duplicates.length}
+          isAnalyzing={isAnalyzing}
+        />
+      )}
+
+      {/* Main content area - C區 + D區 */}
+      {smartResults.length > 0 || isAnalyzing ? (
+        <div className="flex-1 flex overflow-hidden">
+          {/* Left: Tree View - C區 (60%) */}
+          <div className="w-[60%] overflow-hidden border-r border-gray-700/50">
+            <TreeView
+              results={filteredResults}
+              allResults={smartResults}
+              activeTag={activeTag}
+              onFileSelect={setSelectedFile}
+              selectedFile={selectedFile}
+              folderStats={folderStats}
+            />
           </div>
-        )}
 
-        {/* Tabs */}
-        {smartResults.length > 0 && (
-          <>
-            <div className="flex gap-2 mb-6">
-              <button
-                onClick={() => setTab("classify")}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${tab === "classify"
-                  ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-700/50"
-                  }`}
-              >
-                分類結果
-              </button>
-              <button
-                onClick={() => setTab("tree")}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${tab === "tree"
-                  ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-700/50"
-                  }`}
-              >
-                樹狀檢視
-              </button>
-              <button
-                onClick={() => setTab("duplicates")}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${tab === "duplicates"
-                  ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-700/50"
-                  }`}
-              >
-                重複檔案
-                {duplicates.length > 0 && (
-                  <span className="ml-2 px-2 py-0.5 bg-red-500/20 text-red-400 rounded-full text-xs">
-                    {duplicates.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {/* Content */}
-            {tab === "classify" ? (
-              <SmartCategoryView results={smartResults} />
-            ) : tab === "tree" ? (
-              <TreeView results={smartResults} />
-            ) : (
-              <DuplicateList duplicates={duplicates} />
-            )}
-          </>
-        )}
-
-        {/* Empty state */}
-        {files.length === 0 && !isRunning && status !== "cancelled" && (
-          <div className="text-center py-16">
-            <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-gray-800/50 flex items-center justify-center">
-              <svg className="w-10 h-10 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-              </svg>
-            </div>
-            <h2 className="text-xl font-medium text-white mb-2">開始分析你的檔案</h2>
-            <p className="text-gray-400 max-w-md mx-auto">
-              輸入要掃描的資料夾路徑，AI 會智慧分析每個資料夾的內容，辨識檔案類型、所屬專案和用途
-            </p>
+          {/* Right: File Inspector - D區 (40%) */}
+          <div className="w-[40%] bg-gray-800/30 overflow-hidden">
+            <FileInspector
+              file={selectedFile}
+              onOpenFile={(path) => openPath(path, false)}
+              onOpenFolder={(path) => openPath(path, true)}
+            />
           </div>
-        )}
-      </main>
+        </div>
+      ) : (
+        /* Empty state */
+        <div className="flex-1 flex flex-col items-center justify-center">
+          <div className="w-20 h-20 rounded-full bg-gray-800/50 flex items-center justify-center mb-6">
+            <svg className="w-10 h-10 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            </svg>
+          </div>
+          <h2 className="text-xl font-medium text-white mb-2">開始分析你的檔案</h2>
+          <p className="text-gray-400 max-w-md text-center">
+            輸入要掃描的資料夾路徑，AI 會智慧分析每個資料夾的內容，辨識檔案類型、所屬專案和用途
+          </p>
+        </div>
+      )}
     </div>
   );
 }
