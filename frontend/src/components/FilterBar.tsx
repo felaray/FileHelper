@@ -109,65 +109,64 @@ export function FilterBar({
     };
 
     return (
-        <div className="flex items-center gap-1 px-4 py-3 bg-gray-800/30 border-b border-gray-700/50 overflow-x-auto">
-            {/* Clear filter button */}
-            {activeTag && (
-                <button
-                    onClick={() => onTagSelect(null)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30 transition-all flex-shrink-0 mr-2"
-                >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                    清除
-                </button>
-            )}
-
-            {/* Layer 1: Projects */}
+        <div className="flex flex-col gap-2 px-4 py-3 bg-gray-800/30 border-b border-gray-700/50">
+            {/* Row 1: Projects */}
             {tagLayers.projects.length > 0 && (
-                <>
-                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">專案</span>
-                    <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500 w-12 flex-shrink-0">專案</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
                         {tagLayers.projects.map(([tag, count]) =>
                             renderTagButton(tag, count, PROJECT_COLOR, "project")
                         )}
                     </div>
-                    <div className="w-px h-6 bg-gray-600/50 mx-2 flex-shrink-0" />
-                </>
+                </div>
             )}
 
-            {/* Layer 2: File Types */}
+            {/* Row 2: File Types */}
             {tagLayers.fileTypes.length > 0 && (
-                <>
-                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">類型</span>
-                    <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500 w-12 flex-shrink-0">類型</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
                         {tagLayers.fileTypes.map(([tag, count]) =>
                             renderTagButton(tag, count, getTagColor(tag), "fileType")
                         )}
                     </div>
-                </>
+                </div>
             )}
 
-            {/* Layer 3: Special */}
+            {/* Row 3: Special */}
             {tagLayers.special.length > 0 && (
-                <>
-                    <div className="w-px h-6 bg-gray-600/50 mx-2 flex-shrink-0" />
-                    <span className="text-xs text-gray-500 px-2 flex-shrink-0">特殊</span>
-                    <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500 w-12 flex-shrink-0">特殊</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
                         {tagLayers.special.map(([tag, count]) =>
                             renderTagButton(tag, count, SPECIAL_COLOR, "special")
                         )}
                     </div>
-                </>
-            )}
-
-            {/* Analyzing indicator */}
-            {isAnalyzing && (
-                <div className="flex items-center gap-2 ml-auto flex-shrink-0">
-                    <div className="w-4 h-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                    <span className="text-xs text-gray-500">分析中...</span>
                 </div>
             )}
+
+            {/* Controls row: Clear button + Analyzing indicator */}
+            <div className="flex items-center gap-2">
+                {activeTag && (
+                    <button
+                        onClick={() => onTagSelect(null)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30 transition-all flex-shrink-0"
+                    >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        清除篩選
+                    </button>
+                )}
+
+                {isAnalyzing && (
+                    <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+                        <div className="w-4 h-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
+                        <span className="text-xs text-gray-500">分析中...</span>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

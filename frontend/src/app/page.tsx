@@ -84,7 +84,7 @@ export default function Home() {
 
   // Calculate three-layer tags
   const tagLayers = useMemo(() => {
-    // Layer 1: Projects (from projectRoots)
+    // Layer 1: Projects (from projectRoots - path based)
     const projectTags = new Map<string, number>();
     projectRoots.forEach(projectPath => {
       // Extract project name from path
@@ -96,6 +96,14 @@ export default function Home() {
       ).length;
       if (count > 0) {
         projectTags.set(projectName, count);
+      }
+    });
+
+    // Also add AI-detected projects from LLM analysis
+    smartResults.forEach(file => {
+      if (file.project) {
+        const current = projectTags.get(file.project) || 0;
+        projectTags.set(file.project, current + 1);
       }
     });
 
@@ -129,7 +137,10 @@ export default function Home() {
       const duplicatePaths = new Set(duplicates.flatMap(d => d.paths));
       return smartResults.filter(file => duplicatePaths.has(file.path));
     }
-    return smartResults.filter(file => file.tags.includes(activeTag));
+    // Filter by tags OR by project name
+    return smartResults.filter(file =>
+      file.tags.includes(activeTag) || file.project === activeTag
+    );
   }, [smartResults, activeTag, duplicates]);
 
   // Add log entry

@@ -43,6 +43,33 @@ function calculateFolderInfo(
     };
 }
 
+// Calculate cumulative time for a folder (including all subfolders)
+function calculateCumulativeTime(
+    folderPath: string,
+    folderStats: Map<string, { duration: number }>
+): number {
+    let totalTime = 0;
+    folderStats.forEach((stats, path) => {
+        if (path === folderPath || path.startsWith(folderPath + "\\") || path.startsWith(folderPath + "/")) {
+            totalTime += stats.duration;
+        }
+    });
+    return totalTime;
+}
+
+// Format milliseconds to HH:MM:SS or MM:SS
+function formatDuration(ms: number): string {
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+        return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
 export function TreeView({
     results,
     allResults,
@@ -197,12 +224,18 @@ export function TreeView({
                                     {node.children.size}
                                 </span>
 
-                                {/* Analysis duration */}
-                                {stats && (
-                                    <span className="text-xs text-green-400/70">
-                                        {stats.duration}ms
-                                    </span>
-                                )}
+                                {/* Analysis duration (cumulative for folder) */}
+                                {(() => {
+                                    const cumulativeTime = calculateCumulativeTime(node.path, folderStats);
+                                    if (cumulativeTime > 0) {
+                                        return (
+                                            <span className="text-xs text-green-400/70" title={`累計 ${cumulativeTime}ms`}>
+                                                {formatDuration(cumulativeTime)}
+                                            </span>
+                                        );
+                                    }
+                                    return null;
+                                })()}
 
                                 {/* Open folder button */}
                                 <button

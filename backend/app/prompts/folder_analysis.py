@@ -6,43 +6,21 @@ Analyzes entire folder context for better understanding
 FOLDER_ANALYSIS_PROMPT = """你是一個智慧檔案分類助手。分析以下資料夾中的檔案列表。
 
 資料夾路徑: {folder_path}
+{known_projects_section}
 檔案列表:
 {file_list}
 
 請為每個檔案判斷：
-1. file_type: 這個檔案是什麼（例如：SSL憑證、設定檔、原始碼、文件等）
-2. project: 從路徑推斷這屬於哪個專案/項目（如果無法判斷則為 null）
+1. file_type: 這個檔案是什麼（例如：螢幕截圖、遊戲錄影、設定檔、原始碼等）
+2. project: 從檔案名推斷所屬專案/遊戲（優先使用已知專案名稱，如果無法判斷則為 null）
 3. purpose: 這個檔案的用途（簡短描述）
-4. tags: 相關標籤，請使用繁體中文，每個標籤限2至4個字（例如：資安、設定、網頁、後端、前端、資料庫、憑證、金鑰、文件、測試、建置）
-5. category: 歸類到以下其中一個類別：
-   - work_docs (工作文件)
-   - spreadsheets_finance (表格/財務)
-   - presentations (簡報)
-   - images (圖片)
-   - videos (影片)
-   - audio (音訊)
-   - code (程式碼)
-   - archives (壓縮檔)
-   - apps_installers (安裝檔)
-   - temp_cache (暫存/快取)
-   - backups (備份)
-   - certificates (憑證/安全)
-   - config (設定檔)
-   - data (資料檔)
-   - unknown (無法判斷)
+4. tags: 相關標籤，繁體中文，2-4字（如：遊戲、螢幕、快照、截圖、錄影）
+5. category: 類別（images/videos/audio/code/work_docs/config/data/unknown）
 
-只輸出 JSON 陣列，格式如下：
-[
-  {{
-    "filename": "檔案名稱",
-    "file_type": "檔案類型",
-    "project": "專案名稱或null",
-    "purpose": "用途說明",
-    "tags": ["標籤1", "標籤2"],
-    "category": "類別",
-    "confidence": 0.0-1.0
-  }}
-]
+重要：相同遊戲/專案的檔案請使用相同的 project 名稱。
+
+只輸出 JSON 陣列：
+[{{"filename":"","file_type":"","project":null,"purpose":"","tags":[],"category":"","confidence":0.9}}]
 """
 
 TXT_CONTENT_PROMPT = """這個 .txt 檔案的內容如下（前500字）：
@@ -62,12 +40,21 @@ TXT_CONTENT_PROMPT = """這個 .txt 檔案的內容如下（前500字）：
 """
 
 
-def format_folder_prompt(folder_path: str, filenames: list[str]) -> str:
+def format_folder_prompt(folder_path: str, filenames: list[str], known_projects: list[str] = None) -> str:
     """Format prompt for folder-based batch analysis"""
     file_list = "\n".join(f"- {name}" for name in filenames)
+    
+    # Add known projects section if available
+    if known_projects and len(known_projects) > 0:
+        projects_str = ", ".join(known_projects[:10])  # Limit to 10
+        known_projects_section = f"已知專案名稱（請盡量使用這些名稱）: {projects_str}"
+    else:
+        known_projects_section = ""
+    
     return FOLDER_ANALYSIS_PROMPT.format(
         folder_path=folder_path,
         file_list=file_list,
+        known_projects_section=known_projects_section,
     )
 
 
